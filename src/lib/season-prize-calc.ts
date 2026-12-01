@@ -13,9 +13,11 @@ export type PrizeConfig = {
   ineligible: string[];
   /** The projected-prize column stays hidden until the admin confirms the eligibility list. */
   show: boolean;
+  /** Owners removed from this season's grid entirely (only ever people with no scores). */
+  hidden: string[];
 };
 
-export const DEFAULT_PRIZE_CONFIG: PrizeConfig = { payouts: [...SEASON_PAYOUTS], ineligible: [], show: false };
+export const DEFAULT_PRIZE_CONFIG: PrizeConfig = { payouts: [...SEASON_PAYOUTS], ineligible: [], show: false, hidden: [] };
 
 type PrizeRow = { name: string; top10Avg: number; weeks: number[] };
 
