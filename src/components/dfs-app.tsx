@@ -2066,13 +2066,20 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
     [nameToAlias],
   );
 
-  const longestNameChars = React.useMemo(
-    () => rows.reduce((max, row) => Math.max(max, displayName(row.name).length), 0),
-    [rows, displayName],
-  );
+  // Size the name column to the widest "Name (alias)" as actually drawn (measured, not guessed at
+  // 10px a character, which left a ~250px dead gap before the first week's score).
+  const nameLabels = React.useMemo(() => rows.map((row) => displayName(row.name)), [rows, displayName]);
+  const [nameTextWidth, setNameTextWidth] = React.useState(() => nameLabels.reduce((max, label) => Math.max(max, label.length), 0) * 7.4);
+  React.useLayoutEffect(() => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context || !nameLabels.length) return;
+    const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    context.font = `600 ${rootSize * 0.78}px ${getComputedStyle(document.body).fontFamily}`;
+    setNameTextWidth(nameLabels.reduce((max, label) => Math.max(max, context.measureText(label).width), 0));
+  }, [nameLabels]);
   const rankColWidth = "44px";
-  const nameColWidth = `${Math.max((longestNameChars + 2) * 10, 180)}px`;
-  const dataColWidth = "36px";
+  const nameColWidth = `${Math.ceil(nameTextWidth) + 34}px`;
+  const dataColWidth = "40px";
 
   // The season prize is decided by Top 10 Avg, so that is how the grid opens.
   const [sortColumn, setSortColumn] = React.useState<SortColumn>("top10Avg");
@@ -2245,7 +2252,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
           ["--rank-col-width" as string]: rankColWidth,
           ["--name-col-width" as string]: nameColWidth,
           ["--data-col-width" as string]: dataColWidth,
-          ["--prize-col-width" as string]: "54px",
+          ["--prize-col-width" as string]: "84px",
         } as React.CSSProperties
       }
     >
@@ -2300,7 +2307,10 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
       </div>
       {seasonPanel === "grid" && (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Table className="table-fixed w-full max-w-none text-[0.55rem]">
+        <Table
+          className="table-fixed w-full max-w-none text-[0.55rem]"
+          style={{ minWidth: 44 + Math.ceil(nameTextWidth) + 34 + 21 * 40 + (showPrize ? 84 : 0) }}
+        >
           <TableHeader>
             <TableRow className="h-7 border-b border-white/25 py-0 text-[0.8rem]">
               <TableHead
@@ -2325,7 +2335,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
                 <TableHead
                   key={`week-head-${index + 1}`}
                   className={`sticky top-0 z-30 h-7 bg-green-950/95 py-1 text-center text-[0.8rem] ${index === 0 ? "pl-[2px]" : "px-[1px]"}`}
-                  style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}
+                  style={{ minWidth: "var(--data-col-width)" }}
                 >
                   <button
                     type="button"
@@ -2339,7 +2349,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
               ))}
               <TableHead
                 className="sticky top-0 z-30 h-7 bg-green-950/95 px-[1px] py-1 text-center text-[0.78rem]"
-                style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}
+                style={{ minWidth: "var(--data-col-width)" }}
               >
                 <button
                   type="button"
@@ -2351,7 +2361,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
               </TableHead>
               <TableHead
                 className="sticky top-0 z-30 h-7 bg-green-950/95 px-[1px] py-1 text-center text-[0.78rem]"
-                style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}
+                style={{ minWidth: "var(--data-col-width)" }}
               >
                 <button
                   type="button"
@@ -2365,7 +2375,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
               </TableHead>
               <TableHead
                 className="sticky top-0 z-30 h-7 bg-green-950/95 px-[1px] py-1 text-center text-[0.78rem]"
-                style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}
+                style={{ minWidth: "var(--data-col-width)" }}
               >
                 <button
                   type="button"
@@ -2379,9 +2389,9 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
                 <TableHead
                   className="sticky top-0 z-30 h-7 bg-green-950/95 px-[1px] py-1 text-center text-[0.78rem]"
                   style={{ width: "var(--prize-col-width)", minWidth: "var(--prize-col-width)" }}
-                  title="What each eligible player would win if the season ended today, by Top 10 Avg"
+                  title="Expected payout: what each eligible player would win if the season ended today, by Top 10 Avg"
                 >
-                  <span className="font-semibold text-emerald-300">Prize†</span>
+                  <span className="whitespace-nowrap font-semibold text-emerald-300">Exp. Payout†</span>
                 </TableHead>
               )}
             </TableRow>
@@ -2482,7 +2492,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
           <div>* {AVG_WEEKLY_HELP}</div>
           {showPrize && (
             <div>
-              † Projected season prize if the season ended today, by Top10 Avg (average of a player&apos;s best 10 weeks):{" "}
+              † Expected payout if the season ended today, by Top10 Avg (average of a player&apos;s best 10 weeks). Projected: amounts and eligibility can still change.{" "}
               {(prizeConfig?.payouts ?? []).map((amount, index) => `${index + 1}${["st", "nd", "rd"][index] ?? "th"} ${formatPrize(amount)}`).join(" · ")} (${formatPrize((prizeConfig?.payouts ?? []).reduce((sum, amount) => sum + amount, 0))} total). Eligible members only.
             </div>
           )}
