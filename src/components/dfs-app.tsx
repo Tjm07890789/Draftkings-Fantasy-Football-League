@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { computeProjectedPrizes, formatPrize, type PrizeConfig } from "@/lib/season-prize-calc";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -2036,7 +2037,7 @@ function PlayerWeeklyResultsPanel({ ownerName, season, rows, onClose }: { ownerN
   );
 }
 
-function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubview, initialWeek }: { title: string; rows: SeasonRow[]; seasonLabel: string; initialPanel?: SeasonPanelKey; initialStatsSubview?: StatsSubview; initialWeek?: number }) {
+function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubview, initialWeek, prizeConfig }: { title: string; rows: SeasonRow[]; seasonLabel: string; initialPanel?: SeasonPanelKey; initialStatsSubview?: StatsSubview; initialWeek?: number; prizeConfig?: PrizeConfig | null }) {
   type SeasonPanel = "grid" | "statistics" | "results";
   type DisplayMode = "points" | "rank";
   const totalGridColumns = 23;
@@ -2073,8 +2074,15 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
   const nameColWidth = `${Math.max((longestNameChars + 2) * 10, 180)}px`;
   const dataColWidth = "36px";
 
-  const [sortColumn, setSortColumn] = React.useState<SortColumn>("total");
+  // The season prize is decided by Top 10 Avg, so that is how the grid opens.
+  const [sortColumn, setSortColumn] = React.useState<SortColumn>("top10Avg");
   const [sortDirection, setSortDirection] = React.useState<SortDirection>("desc");
+  // Projected prizes (current season only) stay hidden until the admin confirms who is eligible.
+  const showPrize = Boolean(prizeConfig?.show);
+  const projectedPrizes = React.useMemo(
+    () => (showPrize ? computeProjectedPrizes(rows, prizeConfig?.ineligible ?? [], prizeConfig?.payouts) : new Map<string, number>()),
+    [showPrize, rows, prizeConfig],
+  );
   const [seasonPanel, setSeasonPanel] = React.useState<SeasonPanel>(initialPanel ?? "grid");
   // Belt-and-suspenders alongside the useState initializer above: this component can be
   // reachable via a parent state flip (e.g. "View Week 1 Results" from the preseason empty
@@ -2237,6 +2245,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
           ["--rank-col-width" as string]: rankColWidth,
           ["--name-col-width" as string]: nameColWidth,
           ["--data-col-width" as string]: dataColWidth,
+          ["--prize-col-width" as string]: "54px",
         } as React.CSSProperties
       }
     >
@@ -2366,6 +2375,15 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
                   Top10 Avg{renderSortLabel("top10Avg")}
                 </button>
               </TableHead>
+              {showPrize && (
+                <TableHead
+                  className="sticky top-0 z-30 h-7 bg-green-950/95 px-[1px] py-1 text-center text-[0.78rem]"
+                  style={{ width: "var(--prize-col-width)", minWidth: "var(--prize-col-width)" }}
+                  title="What each eligible player would win if the season ended today, by Top 10 Avg"
+                >
+                  <span className="font-semibold text-emerald-300">Prize†</span>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -2409,6 +2427,14 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
                 <TableCell className="h-4 px-[1px] py-0 text-center text-[0.78rem]" style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}>
                   {formatCell(row.top10Avg)}
                 </TableCell>
+                {showPrize && (
+                  <TableCell
+                    className={`h-4 px-[1px] py-0 text-center text-[0.78rem] ${projectedPrizes.has(row.name) ? "font-bold text-emerald-300" : "text-green-100/40"}`}
+                    style={{ width: "var(--prize-col-width)", minWidth: "var(--prize-col-width)" }}
+                  >
+                    {projectedPrizes.has(row.name) ? formatPrize(projectedPrizes.get(row.name)!) : "—"}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
             <TableRow className="h-4 bg-emerald-900/45 py-0 text-[0.78rem]">
@@ -2444,6 +2470,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
               <TableCell className="h-4 px-[1px] py-0 text-center text-[0.78rem] font-bold" style={{ width: "var(--data-col-width)", minWidth: "var(--data-col-width)" }}>
                 {formatCell(averageTop10Avg)}
               </TableCell>
+              {showPrize && <TableCell className="h-4 px-[1px] py-0" style={{ width: "var(--prize-col-width)", minWidth: "var(--prize-col-width)" }} />}
             </TableRow>
           </TableBody>
         </Table>
@@ -2453,6 +2480,12 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
         <div className="space-y-1 px-3 pb-2 text-[0.6rem] text-green-100/80">
           <div>Sorted by {getColumnLabel(sortColumn)} ({sortDirection})</div>
           <div>* {AVG_WEEKLY_HELP}</div>
+          {showPrize && (
+            <div>
+              † Projected season prize if the season ended today, by Top10 Avg (average of a player&apos;s best 10 weeks):{" "}
+              {(prizeConfig?.payouts ?? []).map((amount, index) => `${index + 1}${["st", "nd", "rd"][index] ?? "th"} ${formatPrize(amount)}`).join(" · ")} (${formatPrize((prizeConfig?.payouts ?? []).reduce((sum, amount) => sum + amount, 0))} total). Eligible members only.
+            </div>
+          )}
         </div>
       )}
       {seasonPanel === "grid" && selectedOwnerName && (
@@ -2856,7 +2889,7 @@ function WeeklyStorylines({ rows, seasonLabel }: { rows: SeasonRow[]; seasonLabe
   );
 }
 
-export function DFSApp({ data }: { data: LeagueData }) {
+export function DFSApp({ data, prizeConfig }: { data: LeagueData; prizeConfig?: PrizeConfig | null }) {
   const [view, setView] = React.useState<View>("current");
   const [selectedYear, setSelectedYear] = React.useState<string | null>(null);
   const [forceCurrentResults, setForceCurrentResults] = React.useState(false);
@@ -2952,6 +2985,11 @@ export function DFSApp({ data }: { data: LeagueData }) {
   const isMobileView = !isDesktopView;
 
   const currentRows = data.currentSeasonYear ? data.seasons[data.currentSeasonYear] ?? [] : [];
+  const mobilePrizes = React.useMemo(
+    () => (prizeConfig?.show ? computeProjectedPrizes(currentRows, prizeConfig.ineligible, prizeConfig.payouts) : new Map<string, number>()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prizeConfig, data.currentSeasonYear],
+  );
   const previousRows = selectedYear ? data.seasons[selectedYear] ?? [] : [];
   
   const displayRows = view === "previous" ? previousRows : currentRows;
@@ -3174,6 +3212,7 @@ export function DFSApp({ data }: { data: LeagueData }) {
                 title={`Current Weekly Season Grid (${data.currentSeasonYear ?? ""})`}
                 rows={currentRows}
                 seasonLabel={data.currentSeasonYear ?? "Current Season"}
+                prizeConfig={prizeConfig}
                 initialPanel={deepLink?.panel ?? (!seasonHasStarted(currentRows) && forceCurrentResults ? "results" : "grid")}
                 initialStatsSubview={deepLink?.statsSubview}
                 initialWeek={deepLink?.week}
@@ -3386,6 +3425,11 @@ export function DFSApp({ data }: { data: LeagueData }) {
                         </div>
                         <span className="font-mono text-lg font-bold text-green-400">{row.total}</span>
                       </div>
+                      {view === "current" && mobilePrizes.has(row.name) && (
+                        <div className="mb-2 inline-block rounded-full border border-emerald-300/50 bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                          On pace for {formatPrize(mobilePrizes.get(row.name)!)} (Top 10 Avg)
+                        </div>
+                      )}
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="rounded-lg bg-white/5 p-2">
                           <div className="text-xs text-green-200">Avg Weekly*</div>
@@ -3433,6 +3477,7 @@ export function DFSApp({ data }: { data: LeagueData }) {
                       <div className="text-right">
                         <div className="font-mono font-bold text-green-400">{row.total}</div>
                         <div className="text-xs text-green-200">points</div>
+                        {view === "current" && mobilePrizes.has(row.name) && <div className="text-xs font-semibold text-emerald-300">{formatPrize(mobilePrizes.get(row.name)!)} pace</div>}
                       </div>
                     </div>
                   ))}
