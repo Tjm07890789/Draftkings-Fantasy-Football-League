@@ -2492,7 +2492,7 @@ function SeasonGrid({ title, rows, seasonLabel, initialPanel, initialStatsSubvie
           <div>* {AVG_WEEKLY_HELP}</div>
           {showPrize && (
             <div>
-              † Expected payout if the season ended today, by Top10 Avg (average of a player&apos;s best 10 weeks). Projected: amounts and eligibility can still change.{" "}
+              † Expected payout if the season ended today, by Top10 Avg (average of a player&apos;s best 10 weeks; after Week 10 a missing week counts as 0). Projected: amounts and eligibility can still change.{" "}
               {(prizeConfig?.payouts ?? []).map((amount, index) => `${index + 1}${["st", "nd", "rd"][index] ?? "th"} ${formatPrize(amount)}`).join(" · ")} (${formatPrize((prizeConfig?.payouts ?? []).reduce((sum, amount) => sum + amount, 0))} total). Eligible members only.
             </div>
           )}

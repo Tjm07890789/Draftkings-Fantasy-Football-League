@@ -30,8 +30,12 @@ function getAverage(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function getTopAverage(values, limit) {
+// Average of a player's best `limit` scores. Once the league has played more than `limit` weeks
+// (padToLimit), a player with fewer than `limit` real scores is padded with zeros so the average
+// always spans exactly `limit` scores. Before that, it is just the average of the real scores.
+function getTopAverage(values, limit, padToLimit = false) {
   const ranked = [...values].sort((a, b) => b - a).slice(0, limit);
+  if (padToLimit) while (ranked.length < limit) ranked.push(0);
   return getAverage(ranked);
 }
 
@@ -50,6 +54,8 @@ function buildLeagueData(rawSheets) {
   for (const year of years) {
     const rows = rawSheets[year] ?? [];
     const activeWeekIndexes = getActiveWeekIndexes(rows);
+    // Past week 10 the Top10 Avg must contain 10 scores; a missing week counts as a zero.
+    const padTop10 = activeWeekIndexes.length > 10;
 
     seasons[year] = rows.map((row) => {
       const normalizedWeeks = row.weeks.map((score) => (typeof score === "number" ? score : 0));
@@ -57,12 +63,14 @@ function buildLeagueData(rawSheets) {
       // (score > 0). A week the league played but this player didn't (no entry, bye, blank cell)
       // is not a real 0 for them and must not drag their average down -- this matters most in
       // the first weeks of a season. Top10 Avg only starts dropping a genuine worst week once
-      // a player has 11+ real weeks. Keep in step with src/app/api/league-data/route.ts.
+      // a player has 11+ real weeks. Exception: once the league is past week 10 (padTop10),
+      // Top10 Avg always spans 10 scores, padding with zeros. Keep in step with
+      // src/app/api/league-data/route.ts.
       const playedWeekIndexes = activeWeekIndexes.filter((index) => (normalizedWeeks[index] ?? 0) > 0);
       const playedScores = getScoresForIndexes(normalizedWeeks, playedWeekIndexes);
       const total = normalizedWeeks.reduce((sum, score) => sum + score, 0);
       const avgWeekly = getAverage(playedScores);
-      const top10Avg = getTopAverage(playedScores, 10);
+      const top10Avg = getTopAverage(playedScores, 10, padTop10);
 
       return {
         name: row.name,

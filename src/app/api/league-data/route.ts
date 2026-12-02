@@ -47,8 +47,11 @@ function getAverage(values: number[]) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function getTopAverage(values: number[], limit: number) {
+// Once the league is past `limit` weeks (padToLimit), a player with fewer than `limit` real
+// scores is padded with zeros so the average always spans exactly `limit` scores.
+function getTopAverage(values: number[], limit: number, padToLimit = false) {
   const ranked = [...values].sort((a, b) => b - a).slice(0, limit);
+  if (padToLimit) while (ranked.length < limit) ranked.push(0);
   return getAverage(ranked);
 }
 
@@ -61,6 +64,7 @@ function buildLeagueData(rawSheets: Record<string, any[]>) {
     const rows = rawSheets[year] ?? [];
     const activeWeekIndexes = getActiveWeekIndexes(rows);
     const activeWeekCount = activeWeekIndexes.length;
+    const padTop10 = activeWeekCount > 10; // past week 10, Top10 Avg always spans 10 scores
     
     seasons[year] = rows.map((row: any) => {
       const normalizedWeeks = row.weeks.map((score: number) => typeof score === "number" ? score : 0);
@@ -73,7 +77,7 @@ function buildLeagueData(rawSheets: Record<string, any[]>) {
       const playedScores = normalizedWeeks.filter((score: number) => score > 0);
       const total = normalizedWeeks.reduce((sum: number, score: number) => sum + score, 0);
       const avgWeekly = getAverage(playedScores);
-      const computedTop10Avg = getTopAverage(playedScores, 10);
+      const computedTop10Avg = getTopAverage(playedScores, 10, padTop10);
 
       return {
         name: row.name,

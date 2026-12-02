@@ -122,7 +122,10 @@ async function fetchMoneyList(season: number, throughWeek: number): Promise<Arra
 
 function top10Through(row: SheetRow, throughWeek: number): number | null {
   const played = row.weeks.slice(0, throughWeek).filter((score) => score > 0).sort((a, b) => b - a).slice(0, 10);
-  return played.length ? mean(played) : null;
+  if (!played.length) return null;
+  // Past week 10 the average always spans 10 scores: a missing week counts as a zero.
+  if (throughWeek > 10) while (played.length < 10) played.push(0);
+  return mean(played);
 }
 
 export async function fetchWeeklyRecap(requestedWeek?: number): Promise<WeeklyRecap | null> {
